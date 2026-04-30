@@ -1,0 +1,336 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://solaristech.example/schemas/history_of_authorised_capital.json",
+  "title": "History of Authorised Share Capital (DRHP extraction)",
+  "description": "Strict extraction output. Use literal FLAG: UNCONFIRMED where evidence rules fail. No inference across event folders.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "company_legal_name", "currency", "rows"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "company_legal_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Verbatim from a single authoritative company header in retrieved docs; otherwise FLAG: UNCONFIRMED."
+    },
+    "currency": {
+      "type": "string",
+      "enum": ["INR"],
+      "description": "Fixed to INR unless source explicitly states otherwise (then FLAG per field)."
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/authorised_capital_row" }
+    }
+  },
+  "$defs": {
+    "flag_literal": {
+      "type": "string",
+      "const": "FLAG: UNCONFIRMED"
+    },
+    "event_folder": {
+      "type": "string",
+      "pattern": "^Event_[0-9]{2}$",
+      "description": "Exactly one corpus folder per row, e.g. Event_01. Never combine files from different values in one row."
+    },
+    "evidence_span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["relative_path", "verbatim_quote", "char_start_hint", "char_end_hint"],
+      "properties": {
+        "relative_path": {
+          "type": "string",
+          "pattern": "^(Event_[0-9]{2}/[^/\\\\]+\\.md|MOA\\.md)$",
+          "description": "Must be under the same event_folder as the row, or MOA.md for incorporation-only evidence. Never cite PAS-3 for authorised-capital rows."
+        },
+        "verbatim_quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Exact contiguous substring from that file; no paraphrase."
+        },
+        "char_start_hint": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional 0-based offset for human audit; may be approximate."
+        },
+        "char_end_hint": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "srn": {
+          "type": ["string", "null"],
+          "pattern": "^[A-Z][0-9]{8,12}$",
+          "description": "ROC eForm SRN if stated in the same quoted context; else null."
+        }
+      }
+    },
+    "confirmed_or_flag_date": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value_iso", "value_display", "sources"],
+          "properties": {
+            "status": { "const": "CONFIRMED" },
+            "value_iso": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "description": "Normalized from verbatim DD/MM/YYYY or written date in sources only."
+            },
+            "value_display": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Human label for DRHP column, e.g. January 28, 2021 — must match source calendar, not inferred."
+            },
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": { "$ref": "#/$defs/evidence_span" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value_iso", "value_display", "sources"],
+          "properties": {
+            "status": { "const": "CONFIRMED" },
+            "value_iso": { "type": "null" },
+            "value_display": { "const": "On incorporation" },
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/evidence_span" },
+              "description": "Evidence must come from MOA.md (or equivalent) stating initial authorised capital only."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value_iso", "value_display", "sources", "unconfirmed_reason"],
+          "properties": {
+            "status": { "const": "UNCONFIRMED" },
+            "value_iso": { "type": "null" },
+            "value_display": { "$ref": "#/$defs/flag_literal" },
+            "sources": {
+              "type": "array",
+              "maxItems": 0,
+              "items": false,
+              "description": "Must be empty when UNCONFIRMED."
+            },
+            "unconfirmed_reason": {
+              "type": "string",
+              "enum": [
+                "MISSING_EGM_RESOLUTION",
+                "MISSING_SH7",
+                "DATE_NOT_IN_ALLOWED_SOURCE",
+                "CONFLICTING_DATES_ACROSS_ALLOWED_SOURCES",
+                "AMBIGUOUS_MEETING_TYPE",
+                "CROSS_FOLDER_LEAK_BLOCKED",
+                "PAS3_OR_NON_CAPITAL_FORM",
+                "OTHER_DISALLOWED"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "confirmed_or_flag_text": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "text", "sources"],
+          "properties": {
+            "status": { "const": "CONFIRMED" },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "description": "DRHP-style particulars line: total + divided into + classes + face value; built only from quoted numerals and labels in sources."
+            },
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": { "$ref": "#/$defs/evidence_span" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "text", "sources"],
+          "properties": {
+            "status": { "const": "CONFIRMED" },
+            "text": { "const": "-" },
+            "sources": {
+              "type": "array",
+              "maxItems": 0,
+              "items": false,
+              "description": "Only for incorporation row particulars_from; no textual evidence required for the dash."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "text", "sources", "unconfirmed_reason"],
+          "properties": {
+            "status": { "const": "UNCONFIRMED" },
+            "text": { "$ref": "#/$defs/flag_literal" },
+            "sources": {
+              "type": "array",
+              "maxItems": 0,
+              "items": false
+            },
+            "unconfirmed_reason": {
+              "type": "string",
+              "enum": [
+                "MISSING_SH7_TABLE",
+                "INCOMPLETE_SHARE_BREAKDOWN",
+                "NUMBERS_NOT_VERBATIM_IN_SH7",
+                "CROSS_FOLDER_LEAK_BLOCKED",
+                "PAS3_OR_NON_CAPITAL_FORM",
+                "OTHER_DISALLOWED"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "confirmed_or_flag_meeting_type": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value", "sources"],
+          "properties": {
+            "status": { "const": "CONFIRMED" },
+            "value": {
+              "type": "string",
+              "enum": ["AGM", "EGM", "-"],
+              "description": "Use '-' only for incorporation row when sources explicitly support a non-meeting placeholder (DRHP convention)."
+            },
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "items": { "$ref": "#/$defs/evidence_span" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "value", "sources", "unconfirmed_reason"],
+          "properties": {
+            "status": { "const": "UNCONFIRMED" },
+            "value": { "$ref": "#/$defs/flag_literal" },
+            "sources": {
+              "type": "array",
+              "maxItems": 0,
+              "items": false
+            },
+            "unconfirmed_reason": {
+              "type": "string",
+              "enum": [
+                "MISSING_EGM_RESOLUTION",
+                "MEETING_TYPE_NOT_LITERAL_IN_SOURCE",
+                "INCORPORATION_ROW",
+                "CROSS_FOLDER_LEAK_BLOCKED",
+                "OTHER_DISALLOWED"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "authorised_capital_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "row_index",
+        "is_incorporation_row",
+        "event_folder",
+        "sh7_srn",
+        "date_of_shareholders_meeting",
+        "particulars_from",
+        "particulars_to",
+        "agm_or_egm"
+      ],
+      "properties": {
+        "row_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0 = incorporation row if present; then chronological increases."
+        },
+        "is_incorporation_row": {
+          "type": "boolean",
+          "description": "If true, event_folder must be null and AGM/EGM must be UNCONFIRMED with INCORPORATION_ROW or CONFIRMED '-' only via schema extension — use UNCONFIRMED for meeting type with reason INCORPORATION_ROW."
+        },
+        "event_folder": {
+          "oneOf": [
+            { "$ref": "#/$defs/event_folder" },
+            { "type": "null" }
+          ],
+          "description": "null only when is_incorporation_row is true."
+        },
+        "sh7_srn": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "srn", "sources"],
+              "properties": {
+                "status": { "const": "CONFIRMED" },
+                "srn": {
+                  "type": "string",
+                  "pattern": "^[A-Z][0-9]{8,12}$"
+                },
+                "sources": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "items": { "$ref": "#/$defs/evidence_span" }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "srn", "sources", "unconfirmed_reason"],
+              "properties": {
+                "status": { "const": "UNCONFIRMED" },
+                "srn": { "type": "null" },
+                "sources": { "type": "array", "maxItems": 0, "items": false },
+                "unconfirmed_reason": {
+                  "type": "string",
+                  "enum": [
+                    "MISSING_SH7",
+                    "SRN_NOT_IN_SH7",
+                    "MISSING_MOA",
+                    "CROSS_FOLDER_LEAK_BLOCKED",
+                    "OTHER_DISALLOWED"
+                  ]
+                }
+              }
+            }
+          ],
+          "description": "SRN must be quoted from SH-7 footer in the same event_folder. Incorporation row: UNCONFIRMED with MISSING_SH7 unless MOA provided in corpus."
+        },
+        "date_of_shareholders_meeting": { "$ref": "#/$defs/confirmed_or_flag_date" },
+        "particulars_from": { "$ref": "#/$defs/confirmed_or_flag_text" },
+        "particulars_to": { "$ref": "#/$defs/confirmed_or_flag_text" },
+        "agm_or_egm": { "$ref": "#/$defs/confirmed_or_flag_meeting_type" }
+      }
+    }
+  }
+}

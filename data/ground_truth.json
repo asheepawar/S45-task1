@@ -1,0 +1,31 @@
+{
+  "description": "Expected checks for Solaris_Tech_Dataset pipeline output (order matches sorted Event_*)",
+  "rows": [
+    {
+      "event_id": "Event_01",
+      "date_must_contain": "28/01/2021",
+      "srn_must_contain": "S10000001",
+      "agm_or_egm_must_contain": "EGM"
+    },
+    {
+      "event_id": "Event_02",
+      "date_must_contain": "18/06/2021",
+      "srn_must_contain": "S10000014",
+      "agm_or_egm_must_contain": "EGM"
+    },
+    {
+      "event_id": "Event_03",
+      "date_must_contain": "22/02/2022",
+      "srn_must_contain": "S10000027",
+      "must_not_reference_pas3_in_trace": true,
+      "agm_or_egm_must_contain": "EGM"
+    },
+    {
+      "event_id": "Event_04",
+      "comment": "No EGM_Resolution.md — members' resolution date must be FLAG (do not substitute SH-7 section 4).",
+      "date_must_be_unconfirmed": true,
+      "srn_must_contain": "S10000040",
+      "agm_or_egm_must_contain": "EGM"
+    }
+  ]
+}
